@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Weighted ETF overlap calculator</title>
+<style>
+body{font:1.05rem/1.55 system-ui;color:#16334c;max-width:54rem;margin:2rem auto;padding:1rem}
+h1,h2{line-height:1.15}fieldset{min-width:0;margin:0;border:1px solid #9bbac7;border-radius:.5rem}
+fieldset,button{padding:.75rem}legend{font-weight:650}input,textarea{max-width:100%;font-size:1rem}
+textarea{box-sizing:border-box;width:100%;margin-top:.6rem;padding:.5rem}
+.grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(19rem,100%),1fr))}
+button{margin-top:1rem;border-radius:.5rem;border:none;color:white;background:#005b5d;font:inherit}
+:focus-visible{outline:3px solid #aa4907;outline-offset:2px}
+td,th{padding:.4rem;text-align:right;border-bottom:1px solid #adbccc}
+table{width:100%;border-collapse:collapse}tr>:first-child{text-align:left;overflow-wrap:anywhere}
+.scroll{overflow:auto}caption{text-align:left;font-weight:650;padding:.95rem 0 .4rem}
+[role=status]{font-size:1.4rem;font-weight:700}p{max-width:65ch}
+</style>
+<main>
+<h1>How much weight do two funds share?</h1>
+<p>Try the fictional funds or enter two long-only snapshots from the same day. Use consistent security IDs. A weight of 30 means 30% of the whole fund. Cash and unknown securities stay outside the comparison.</p>
+<p>Choose a JSON file or paste its contents for each fund. The calculation runs in this tab. Leave account and personal details out.</p>
+<div class="grid">
+<fieldset><legend>Fund A</legend>
+<label>Load A <input type="file" accept=".json,application/json"></label>
+<label>Holdings A<textarea rows="10" autocomplete="off" spellcheck="false">{
+  "date":"2025-12-31",
+  "holdings":[
+    {"id":"A","weight":30},
+    {"id":"A","weight":10},
+    {"id":"B","weight":40},
+    {"cash":true,"weight":10},
+    {"id":null,"weight":5}
+  ]
+}</textarea></label></fieldset>
+<fieldset><legend>Fund B</legend>
+<label>Load B <input type="file" accept=".json,application/json"></label>
+<label>Holdings B<textarea rows="10" autocomplete="off" spellcheck="false">{
+  "date":"2025-12-31",
+  "holdings":[
+    {"id":"A","weight":50},
+    {"id":"B","weight":15},
+    {"id":"C","weight":35}
+  ]
+}</textarea></label></fieldset>
+</div>
+<button type="button">Compare weights</button>
+<button id="reset" type="button">Restore example</button>
+<p role="status"></p>
+<div id="report"></div>
+<h2>How to read this result</h2>
+<p>For each matching ID, add up its rows within each fund and take the smaller weight. The example shares 40 points of security A and 15 of B, for 55% overlap. Coverage is 80% for Fund A. Its 10% cash, 5% unidentified holdings and missing 5% do not count as matches.</p>
+<p>Incomplete files can hide matches. Zero known overlap cannot establish diversification. This comparison does not estimate return correlations or look through other funds.</p>
+<noscript>Enable JavaScript to compare your own snapshots.</noscript>
+</main>
+<script type="module">
+import {compareHoldings} from './index.js';
+const fields = [...document.querySelectorAll('textarea')];
+const report = document.querySelector('#report');
+const status = document.querySelector('[role=status]');
+const clear = (message='Select Compare weights for updated results.') => {
+  report.replaceChildren();
+  status.textContent=message;
+};
+const percent = x => x.toLocaleString('en-US',{maximumFractionDigits:6})+'%';
+function table(title,labels,rows) {
+  const wrap=document.createElement('div');
+  wrap.className='scroll';
+  const grid=document.createElement('table');
+  grid.createCaption().textContent=title;
+  const add=(r,items,header=false)=>items.forEach((value,i)=>{
+    const cell=document.createElement(header||i===0?'th':'td');
+    if(header||i===0)cell.scope=header?'col':'row';
+    cell.textContent=value;
+    r.append(cell);
+  });
+  add(grid.createTHead().insertRow(),labels,true);
+  const body=grid.createTBody();
+  for(const row of rows)add(body.insertRow(),row);
+  wrap.append(grid);
+  report.append(wrap);
+}
+function run(){
+  try{
+    const r=compareHoldings(...fields.map(field=>JSON.parse(field.value)));
+    clear(percent(r.overlap)+' known overlap on '+r.date+' across '+r.shared.length+' shared securities');
+    table('Coverage and exclusions',['Measure','Fund A','Fund B'],
+      [['Covered','covered'],['Cash','cash'],['Unknown ID','unidentified'],['Not reported','unreported'],['Extra rows merged','duplicates'],['Securities','securities']]
+        .map(([title,key],index)=>[title,...[r.left,r.right].map(side=>index<4?percent(side[key]):side[key])]));
+    if(r.shared.length)table('Matched securities',['ID','A','B','Shared'],r.shared.map(x=>[x.id,percent(x.left),percent(x.right),percent(x.common)]));
+  }catch(e){clear(e instanceof SyntaxError?'Check the JSON in each fund.':e.message)}
+}
+const inputs=[...document.querySelectorAll('input')];
+inputs.forEach((input,i)=>{
+  input.onchange=async()=>{
+    const file=input.files[0];
+    if(!file)return;
+    fields[i].value='';
+    clear('Reading file...');
+    try{
+      if(file.size>2000000)return clear('Choose a JSON file up to 2 MB.');
+      const text=await file.text();
+      if(file===input.files[0]){fields[i].value=text;clear()}
+    }catch{clear('File could not be read. Try pasting JSON.')}
+  };
+  fields[i].oninput=()=>{input.value='';clear()};
+});
+document.querySelector('button').onclick=run;
+document.querySelector('#reset').onclick=()=>{
+  fields.forEach((field,i)=>{inputs[i].value='';field.value=field.defaultValue});
+  run();
+};
+run();
+</script>
+</html>

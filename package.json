@@ -1,0 +1,22 @@
+{
+  "name": "@thefutureedge/etf-overlap",
+  "version": "1.0.0",
+  "description": "Compare dated ETF holdings by shared portfolio weight, with explicit exclusions and coverage.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "types": "./index.d.ts",
+    "default": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "demo.html",
+    "SECURITY.md"
+  ],
+  "sideEffects": false,
+  "repository": "github:TheFutureEdge/etf-overlap",
+  "scripts": {
+    "test": "node --test"
+  }
+}
