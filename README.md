@@ -1,5 +1,7 @@
 # ETF Overlap
 
+[Use the ETF overlap tool on iPulse AI](https://ipulseai.com/tools/etf-overlap-tool)
+
 Compare two holdings files as of the same date. Find the weight they share,
 the securities behind the result and how much of each fund you can identify.
 Works in a browser or Node.js with no runtime dependencies. The bundled historical comparison uses public SEC holdings.
