@@ -85,6 +85,17 @@ test('all SEC pairs reconcile, with reproducible VOO/QQQ overlap', () => {
   for (const x of Object.keys(catalog.funds)) for (const y of Object.keys(catalog.funds)) {
     const r = portfolioExposure(fund(x),fund(y),65);
     assert.ok(Math.abs(r.excluded+r.onlyLeft+r.onlyRight+r.sharedWeight-100)<1e-6);
+    assert.equal(r.positions.filter(p => p.common > 0).length, r.shared.length);
     assert.ok(r.overlap <= Math.min(r.left.covered,r.right.covered)+1e-6);
   }
+});
+
+test('membership survives positive weights smaller than the reporting precision', () => {
+  const p = portfolioExposure(rows({id:'X',weight:2e-11}),rows({id:'X',weight:30}),50);
+  assert.equal(p.positions[0].common,2e-11);
+  assert.equal(p.shared[0].common,p.positions[0].common);
+  assert.equal(p.onlyRight,0);
+  assert.ok(Math.abs(p.sharedWeight-15)<1e-9);
+  const filed = portfolioExposure(fundSnapshot(catalog,'VTI'),fundSnapshot(catalog,'VXF'),50);
+  assert.ok(Math.abs(filed.sharedWeight-54.935720965534)<1e-6);
 });
