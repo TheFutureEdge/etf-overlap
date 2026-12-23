@@ -81,7 +81,11 @@ test('all SEC pairs reconcile, with reproducible VOO/QQQ overlap', () => {
   assert.equal(first.overlap.toFixed(2),'54.51');
   assert.equal(first.shared.length,88);
   assert.equal(first.topTen.toFixed(2),'40.36');
-  assert.equal(Object.keys(catalog.funds).length,12);
+  assert.equal(Object.keys(catalog.funds).length,13);
+  assert.equal(catalog.funds.SPY.accession,'0001410368-26-089410');
+  assert.equal(catalog.funds.SPY.holdings.length,503);
+  assert.equal(portfolioExposure(fund('SPY'),fund('VOO')).overlap.toFixed(2),'99.73');
+  assert.equal(portfolioExposure(fund('SPY'),fund('QQQ')).overlap.toFixed(2),'54.53');
   for (const x of Object.keys(catalog.funds)) for (const y of Object.keys(catalog.funds)) {
     const r = portfolioExposure(fund(x),fund(y),65);
     assert.ok(Math.abs(r.excluded+r.onlyLeft+r.onlyRight+r.sharedWeight-100)<1e-6);

@@ -4,7 +4,10 @@ Compare two holdings files as of the same date. Find the weight they share,
 the securities behind the result and how much of each fund you can identify.
 Works in a browser or Node.js with no runtime dependencies. The bundled historical comparison uses public SEC holdings.
 
-Version 1.1.1 preserves positive weights below the display precision. Even
+Version 1.2.0 adds SPY to the June 30, 2026 comparison. The SEC lists no
+series name for this trust. The extractor verifies registrant CIK 0000884394
+and [the dated filing](https://www.sec.gov/Archives/edgar/data/884394/000141036826089410/0001410368-26-089410-index.html).
+The calculation preserves positive weights below the display precision. Even
 a very small position can establish a match with a larger position in the
 other fund. This matters when grouping the full value in shared securities.
 
