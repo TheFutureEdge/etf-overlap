@@ -2,12 +2,40 @@
 
 Compare two holdings files as of the same date. Find the weight they share,
 the securities behind the result and how much of each fund you can identify.
-Works in a browser or Node.js with no runtime dependencies. All examples are
-fictional. No prices, holdings feeds or issuer files are included.
+Works in a browser or Node.js with no runtime dependencies. The bundled historical comparison uses public SEC holdings.
+
+## Compare a portfolio
+
+The [SEC N-PORT Q3 2026 archive](https://www.sec.gov/files/dera/data/form-n-port-data-sets/2026q3_nport.zip)
+contains the June 30, 2026 reports. Run `python3 extract.py 2026q3_nport.zip`
+to rebuild `funds.json`. Each record includes the filing accession. We select
+positive long common equity positions (EC) as a percentage of net assets.
+Vanguard share classes use their underlying portfolios. Match by exact ISIN
+or an unambiguous identifier crosswalk within these reports, retaining separate
+share classes. A missing match key is excluded. Integer keys work only within
+one snapshot. Unreported weight includes assets outside this selection. The
+figures are historical and do not account for subsequent trades or rebalances.
+
+```js
+import { fundSnapshot, portfolioExposure } from './index.js';
+import catalog from './funds.json' with { type: 'json' };
+const result = portfolioExposure(fundSnapshot(catalog, 'VOO'),
+  fundSnapshot(catalog, 'QQQ'), 50, 10000);
+console.log(result.overlap.toFixed(2), result.shared.length); // 54.51, 88
+console.log(result.topTen.toFixed(2)); // 40.36% of the combined investment
+```
+
+`portfolioExposure(left, right, shareA, amount)` includes unique holdings,
+portfolio weights, dollar exposure, the top ten and the excluded slice. Fund
+overlap stays fixed as the split changes. `readHoldings(text, date)` accepts
+CSV or tab-separated text, including quoted fields, one row per line. Use one
+ID column (id, ticker, symbol, ISIN or CUSIP) and one weight in percentage
+points. CASH is reserved for cash. Use consistent identifiers in both files.
+A decimal 0.5 means 0.5%. Mixed systems or ticker reuse can obscure matches.
 
 ## Try the calculator
 
-Download the [release](https://github.com/TheFutureEdge/etf-overlap/releases/tag/v1.0.0)
+Download the [release](https://github.com/TheFutureEdge/etf-overlap/releases/tag/v1.1.0)
 or clone this project. From the project directory run
 `python3 -m http.server 8000 --bind 127.0.0.1` and open
 [the local demo](http://127.0.0.1:8000/demo.html). Edit the examples or open
@@ -18,7 +46,7 @@ Use holdings you have the right to analyze. Keep personal information out.
 ## Use the library
 
 ```sh
-npm install https://github.com/TheFutureEdge/etf-overlap/releases/download/v1.0.0/thefutureedge-etf-overlap-1.0.0.tgz
+npm install https://github.com/TheFutureEdge/etf-overlap/releases/download/v1.1.0/thefutureedge-etf-overlap-1.1.0.tgz
 ```
 
 ```js

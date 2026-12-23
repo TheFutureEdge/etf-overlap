@@ -52,3 +52,73 @@ export function compareHoldings(left, right) {
   shared.sort((x, y) => y.common - x.common || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   return { date: a.date, overlap: clean(overlap), left: a.stats, right: b.stats, shared };
 }
+
+/** Keep unique positions and the excluded slice when sizing a two-fund portfolio. */
+export function portfolioExposure(left, right, shareA = 50, amount = 10000) {
+  if (!Number.isFinite(shareA) || shareA < 0 || shareA > 100 ||
+      !Number.isFinite(amount) || amount < 0 || amount > 1e12) {
+    throw new RangeError('Use a split from 0 to 100 and an amount from 0 to 1 trillion.');
+  }
+  const base = compareHoldings(left, right);
+  const a = snapshot(left), b = snapshot(right);
+  const mix = (x, y) => clean((shareA * x + (100 - shareA) * y) / 100);
+  const positions = Array.from(new Set([...a.weights.keys(), ...b.weights.keys()]), id => {
+    const x = clean(a.weights.get(id) ?? 0), y = clean(b.weights.get(id) ?? 0);
+    const weight = mix(x, y);
+    return { id, left: x, right: y, common: Math.min(x, y), weight, amount: amount * weight / 100 };
+  }).sort((x, y) => y.weight - x.weight || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  const weightOf = rows => clean(rows.reduce((sum, r) => sum + r.weight, 0));
+  return { ...base, positions, shareA, amount, topTen: weightOf(positions.slice(0, 10)),
+    sharedWeight: weightOf(positions.filter(r => r.common > 0)),
+    onlyLeft: weightOf(positions.filter(r => !r.right)),
+    onlyRight: weightOf(positions.filter(r => !r.left)),
+    excluded: clean(100 - mix(base.left.covered, base.right.covered)) };
+}
+
+/** Extract a comparable pair from one dated catalog. ID zero means unidentifiable. */
+export function fundSnapshot(catalog, ticker) {
+  const fund = Object.hasOwn(catalog.funds, ticker) && catalog.funds[ticker];
+  if (!fund) throw new RangeError('Choose a fund from this catalog.');
+  return { date: catalog.date, holdings: fund.holdings.map(([key, weight]) => ({
+    id: key && catalog.labels[key] ? String(key) : null, weight,
+  })) };
+}
+
+function columns(line, sep) {
+  const result = [];
+  let part = '', quoted = false, closed = false;
+  for (let i = 0; i < line.length; ++i) {
+    const c = line[i];
+    if (c === '"' && quoted && line[i+1] === '"') { part += '"'; i++; }
+    else if (c === '"' && quoted) { quoted = false; closed = true; }
+    else if (c === '"' && !part.trim() && !closed) { quoted = true; }
+    else if (c === sep && !quoted) { result.push(part.trim()); part = ''; closed = false; }
+    else if ((!quoted && c === '"') || (closed && c.trim())) throw Error('Check quotes and separators.');
+    else part += c;
+  }
+  if (quoted) throw Error('Check quotes and separators.');
+  return [...result, part.trim()];
+}
+
+/** One record per line. Header-driven columns, explicit percentage points, no unit guessing. */
+export function readHoldings(text, date) {
+  if (typeof text !== 'string' || text.length > 512000) throw Error('Use up to 512 KB.');
+  const lines = text.trim().split(/\r\n?|\n/);
+  if (lines.length < 2 || lines.length > 5001) throw Error('Use a header and 1 to 5,000 positions.');
+  const sep = lines[0].includes('\t') ? '\t' : ',';
+  const head = columns(lines.shift(), sep).map(v => v.toLowerCase().replace(/\s+/g, ' '));
+  const ids = head.filter(v => ['id','isin','ticker','symbol','cusip'].includes(v));
+  const weights = head.filter(v => ['weight','weight (%)','weight %','% weight','% of net assets','portfolio weight','% of fund'].includes(v));
+  if (ids.length !== 1 || weights.length !== 1) throw Error('Use one ID, ticker, symbol, ISIN or CUSIP column and one weight column.');
+  const holdings = lines.map((line, i) => {
+    const cells = columns(line, sep), id = cells[head.indexOf(ids[0])], raw = cells[head.indexOf(weights[0])];
+    if (cells.length !== head.length || (id && !/^[a-zA-Z0-9][a-zA-Z0-9./: _-]{0,63}$/.test(id)) ||
+      !/^(?:\d+(?:\.\d+)?|\.\d+)%?$/.test(raw) || parseFloat(raw) > 100) {
+      throw Error('Check the identifier and percentage on line ' + (i + 2) + '.');
+    }
+    return { id, weight: parseFloat(raw), cash: id === 'CASH' };
+  });
+  const result = { date, holdings, identifier: ids[0] === 'symbol' ? 'ticker' : ids[0] };
+  snapshot(result);
+  return result;
+}

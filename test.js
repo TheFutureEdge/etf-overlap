@@ -52,3 +52,39 @@ test('order independent and bounded by smaller covered weight', () => {
     assert.equal(JSON.stringify(p),original);
   }
 });
+
+import { portfolioExposure, readHoldings, fundSnapshot } from './index.js';
+import catalog from './funds.json' with { type: 'json' };
+test('a mixed portfolio includes unshared investments, coverage and endpoints', () => {
+  const result = portfolioExposure(a, b, 20, 1000);
+  assert.equal(result.overlap,55);
+  assert.equal(result.onlyRight,28);
+  assert.equal(result.excluded,4);
+  assert.equal(result.topTen,96);
+  assert.equal(result.positions[0].amount,480);
+  assert.equal(portfolioExposure(a,b,0).topTen,100);
+  assert.equal(portfolioExposure(a,b,100).topTen,80);
+  for (const invalid of [-1,101,NaN,Infinity]) assert.throws(()=>portfolioExposure(a,b,invalid));
+  assert.throws(()=>portfolioExposure(a,b,50,-1));
+});
+test('parse common exports, reject ambiguous IDs, totals, formula text and guessed units', () => {
+  const snap = text => readHoldings(text,'2026-06-30');
+  assert.equal(snap('\ufeffName,Weight (%),Ticker\r\n"Company, Inc",7.5%,ABC').holdings[0].weight,7.5);
+  assert.equal(snap('Weight\tISIN\n0.1\tABC').holdings[0].weight,0.1);
+  for (const text of ['ticker,id,weight\nX,X,12','ticker,weight\n=BAD,9','id,weight\nA,80\nB,21','id,weight\n"A,50','id,weight\nA,,']) {
+    assert.throws(()=>snap(text));
+  }
+});
+test('all SEC pairs reconcile, with reproducible VOO/QQQ overlap', () => {
+  const fund = name => fundSnapshot(catalog,name);
+  const first = portfolioExposure(fund('VOO'),fund('QQQ'));
+  assert.equal(first.overlap.toFixed(2),'54.51');
+  assert.equal(first.shared.length,88);
+  assert.equal(first.topTen.toFixed(2),'40.36');
+  assert.equal(Object.keys(catalog.funds).length,12);
+  for (const x of Object.keys(catalog.funds)) for (const y of Object.keys(catalog.funds)) {
+    const r = portfolioExposure(fund(x),fund(y),65);
+    assert.ok(Math.abs(r.excluded+r.onlyLeft+r.onlyRight+r.sharedWeight-100)<1e-6);
+    assert.ok(r.overlap <= Math.min(r.left.covered,r.right.covered)+1e-6);
+  }
+});

@@ -19,8 +19,15 @@ table{width:100%;border-collapse:collapse}tr>:first-child{text-align:left;overfl
 </style>
 <main>
 <h1>How much weight do two funds share?</h1>
-<p>Try the fictional funds or enter two long-only snapshots from the same day. Use consistent security IDs. A weight of 30 means 30% of the whole fund. Cash and unknown securities stay outside the comparison.</p>
+<p>Explore a June 2026 filing pair or enter two long-only snapshots from the same day. Use consistent security IDs. A weight of 30 means 30% of the whole fund. Cash and unknown securities stay outside the comparison.</p>
 <p>Choose a JSON file or paste its contents for each fund. The calculation runs in this tab. Leave account and personal details out.</p>
+<label>Fund A <select id="left"></select></label>
+<label>Fund B <select id="right"></select></label>
+<label>Share in A (%) <input id="split" type="number" min="0" max="100" value="50"></label>
+<label>Budget ($) <input id="budget" type="number" min="0" value="10000"></label>
+<p>June 30, 2026 SEC N-PORT filings. Only long common shares are included. IDs in a filing pair are local to this dataset.</p>
+<button type="button" id="pair">Compare SEC filings</button>
+<details><summary>Use your own JSON holdings</summary>
 <div class="grid">
 <fieldset><legend>Fund A</legend>
 <label>Load A <input type="file" accept=".json,application/json"></label>
@@ -45,9 +52,9 @@ table{width:100%;border-collapse:collapse}tr>:first-child{text-align:left;overfl
   ]
 }</textarea></label></fieldset>
 </div>
-<button type="button">Compare weights</button>
+<button type="button" id="custom">Compare weights</button>
 <button id="reset" type="button">Restore example</button>
-<p role="status"></p>
+</details><p role="status"></p>
 <div id="report"></div>
 <h2>How to read this result</h2>
 <p>For each matching ID, add up its rows within each fund and take the smaller weight. The example shares 40 points of security A and 15 of B, for 55% overlap. Coverage is 80% for Fund A. Its 10% cash, 5% unidentified holdings and missing 5% do not count as matches.</p>
@@ -55,7 +62,15 @@ table{width:100%;border-collapse:collapse}tr>:first-child{text-align:left;overfl
 <noscript>Enable JavaScript to compare your own snapshots.</noscript>
 </main>
 <script type="module">
-import {compareHoldings} from './index.js';
+import {fundSnapshot,portfolioExposure} from './index.js';
+import catalog from './funds.json' with {type:'json'};
+const choices = [...document.querySelectorAll('select')];
+choices.forEach((select,i)=>{
+  for(const symbol of Object.keys(catalog.funds)) select.add(new Option(symbol,symbol));
+  select.selectedIndex=i;
+  select.onchange=()=>run(true);
+});
+let filed=true;
 const fields = [...document.querySelectorAll('textarea')];
 const report = document.querySelector('#report');
 const status = document.querySelector('[role=status]');
@@ -81,17 +96,20 @@ function table(title,labels,rows) {
   wrap.append(grid);
   report.append(wrap);
 }
-function run(){
+function run(useCatalog=false){
+  filed=useCatalog;
   try{
-    const r=compareHoldings(...fields.map(field=>JSON.parse(field.value)));
+    const pair = filed ? choices.map(select=>fundSnapshot(catalog,select.value)) : fields.map(field=>JSON.parse(field.value));
+    const r=portfolioExposure(...pair,document.querySelector('#split').valueAsNumber,document.querySelector('#budget').valueAsNumber);
     clear(percent(r.overlap)+' known overlap on '+r.date+' across '+r.shared.length+' shared securities');
     table('Coverage and exclusions',['Measure','Fund A','Fund B'],
       [['Covered','covered'],['Cash','cash'],['Unknown ID','unidentified'],['Not reported','unreported'],['Extra rows merged','duplicates'],['Securities','securities']]
         .map(([title,key],index)=>[title,...[r.left,r.right].map(side=>index<4?percent(side[key]):side[key])]));
-    if(r.shared.length)table('Matched securities',['ID','A','B','Shared'],r.shared.map(x=>[x.id,percent(x.left),percent(x.right),percent(x.common)]));
+    table('Portfolio exposures · top ten '+percent(r.topTen),['Holding','A','B','Common','Mix','Dollars'],
+      r.positions.map(x=>[filed ? catalog.labels[x.id]+' #'+x.id : x.id,percent(x.left),percent(x.right),percent(x.common),percent(x.weight),x.amount.toFixed(2)]));
   }catch(e){clear(e instanceof SyntaxError?'Check the JSON in each fund.':e.message)}
 }
-const inputs=[...document.querySelectorAll('input')];
+const inputs=[...document.querySelectorAll('input[type=file]')];
 inputs.forEach((input,i)=>{
   input.onchange=async()=>{
     const file=input.files[0];
@@ -106,11 +124,13 @@ inputs.forEach((input,i)=>{
   };
   fields[i].oninput=()=>{input.value='';clear()};
 });
-document.querySelector('button').onclick=run;
+document.querySelector('#pair').onclick=()=>run(true);
+document.querySelector('#custom').onclick=()=>run(false);
+for (const node of document.querySelectorAll('input[type=number]')) node.onchange=()=>run(filed);
 document.querySelector('#reset').onclick=()=>{
   fields.forEach((field,i)=>{inputs[i].value='';field.value=field.defaultValue});
   run();
 };
-run();
+run(true);
 </script>
 </html>
