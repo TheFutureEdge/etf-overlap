@@ -17,6 +17,7 @@ accessions = {
     'ITOT': '0002071691-26-019750', 'IWF': '0001004726-26-007047',
     'IJH': '0000940400-26-034996', 'IJR': '0000940400-26-035007',
     'VB': '0000036405-26-000472', 'VXF': '0000036405-26-000478',
+    'SPY': '0001410368-26-089410',
 }
 archive = zipfile.ZipFile(sys.argv[1])
 def read(table):
@@ -26,6 +27,12 @@ def read(table):
 
 dates = {r['ACCESSION_NUMBER']: r['REPORT_DATE'] for r in read('SUBMISSION')}
 names = {r['ACCESSION_NUMBER']: r['SERIES_NAME'] for r in read('FUND_REPORTED_INFO')}
+# This unit investment trust files without a named series. Verify the trust
+# itself by SEC registrant ID before assigning a display name.
+spy = next(r for r in read('REGISTRANT') if r['ACCESSION_NUMBER'] == accessions['SPY'])
+if spy['CIK'] != '0000884394' or names[accessions['SPY']] != 'N/A':
+    raise ValueError('Unexpected SPY registrant or series')
+names[accessions['SPY']] = 'State Street SPDR S&P 500 ETF Trust'
 holdings = {}
 keys = {key.encode() for key in accessions.values()}
 with archive.open('FUND_REPORTED_HOLDING.tsv') as source:
