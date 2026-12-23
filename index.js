@@ -1,6 +1,10 @@
 // All weights are percentages of the original portfolio. Never rescale a partial file.
 const clean = value => Math.round(value * 1e10) / 1e10;
 
+// A positive position in a filing can be below the usual rounding precision.
+// Retain it so a shared security never moves to a one-fund-only bucket.
+const positionWeight = value => clean(value) || value;
+
 function snapshot(data) {
   const { date, holdings } = data ?? {};
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
@@ -29,7 +33,7 @@ function snapshot(data) {
   }
   if (clean(total) > 100) throw new RangeError('Total portfolio weight exceeds 100%. Check units and duplicates.');
   const stats = {
-    covered: clean(covered), cash: clean(cash), unidentified: clean(unidentified),
+    covered: positionWeight(covered), cash: clean(cash), unidentified: clean(unidentified),
     unreported: Math.max(0, clean(100 - total)), duplicates, securities: weights.size,
   };
   return { date, weights, stats };
@@ -47,10 +51,10 @@ export function compareHoldings(left, right) {
     if (other === undefined) continue;
     const common = Math.min(weight, other);
     overlap += common;
-    shared.push({ id, left: clean(weight), right: clean(other), common: clean(common) });
+    shared.push({ id, left: positionWeight(weight), right: positionWeight(other), common: positionWeight(common) });
   }
   shared.sort((x, y) => y.common - x.common || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
-  return { date: a.date, overlap: clean(overlap), left: a.stats, right: b.stats, shared };
+  return { date: a.date, overlap: positionWeight(overlap), left: a.stats, right: b.stats, shared };
 }
 
 /** Keep unique positions and the excluded slice when sizing a two-fund portfolio. */
@@ -61,13 +65,13 @@ export function portfolioExposure(left, right, shareA = 50, amount = 10000) {
   }
   const base = compareHoldings(left, right);
   const a = snapshot(left), b = snapshot(right);
-  const mix = (x, y) => clean((shareA * x + (100 - shareA) * y) / 100);
+  const mix = (x, y) => positionWeight((shareA * x + (100 - shareA) * y) / 100);
   const positions = Array.from(new Set([...a.weights.keys(), ...b.weights.keys()]), id => {
-    const x = clean(a.weights.get(id) ?? 0), y = clean(b.weights.get(id) ?? 0);
+    const x = positionWeight(a.weights.get(id) ?? 0), y = positionWeight(b.weights.get(id) ?? 0);
     const weight = mix(x, y);
     return { id, left: x, right: y, common: Math.min(x, y), weight, amount: amount * weight / 100 };
   }).sort((x, y) => y.weight - x.weight || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
-  const weightOf = rows => clean(rows.reduce((sum, r) => sum + r.weight, 0));
+  const weightOf = rows => positionWeight(rows.reduce((sum, r) => sum + r.weight, 0));
   return { ...base, positions, shareA, amount, topTen: weightOf(positions.slice(0, 10)),
     sharedWeight: weightOf(positions.filter(r => r.common > 0)),
     onlyLeft: weightOf(positions.filter(r => !r.right)),

@@ -4,6 +4,10 @@ Compare two holdings files as of the same date. Find the weight they share,
 the securities behind the result and how much of each fund you can identify.
 Works in a browser or Node.js with no runtime dependencies. The bundled historical comparison uses public SEC holdings.
 
+Version 1.1.1 preserves positive weights below the display precision. Even
+a very small position can establish a match with a larger position in the
+other fund. This matters when grouping the full value in shared securities.
+
 ## Compare a portfolio
 
 The [SEC N-PORT Q3 2026 archive](https://www.sec.gov/files/dera/data/form-n-port-data-sets/2026q3_nport.zip)
